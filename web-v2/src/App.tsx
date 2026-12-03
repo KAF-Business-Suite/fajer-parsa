@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { MenuToggle } from './components/ui/menu-toggle'
 import { ThemeToggle } from './components/ThemeToggle'
 import { ContactChannels } from './components/ContactChannels'
+import { ChatAssistant } from './components/ChatAssistant'
 import { PublicSiteDetails } from './components/PublicSiteDetails'
 import { ScrollProgress } from './components/magicui/scroll-progress'
 import { DestinationGallery } from './components/DestinationGallery'
@@ -499,6 +500,7 @@ function App({initialPath}: {initialPath?: string} = {}) {
       </main>
 
       <ContactChannels language={language} open={contactOpen} onOpenChange={setContactOpen}/>
+      <ChatAssistant />
       {selection && <Suspense fallback={<div role="status" className="dialog-loading">{t("در حال آماده‌سازی فرم…")}</div>}><DetailsDialog selection={selection} language={language} onClose={() => setSelection(null)} onRequest={openRequest} /></Suspense>}
       {!isInboundRoute && <footer id="contact" className="bg-[#070d17] py-14 text-slate-300">
         <div className="shell grid gap-9 md:grid-cols-4">

@@ -95,7 +95,9 @@ try {
     await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
     assert.ok(await page.locator('#finder select').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16);
     assert.ok(await page.locator('.destination-copy h3').first().evaluate(e=>Number(getComputedStyle(e).fontWeight))>=800);
-    assert.equal(await page.locator('.floating-ai').isVisible(),false);
+    // 2026-12-03 (KAF-25): owner-directed rule-based customer assistant replaces the old
+    // no-floating-AI rule; it answers from site content and hands off to the office on WhatsApp.
+    assert.equal(await page.locator('.fp-chat-fab').isVisible(),true);
     const ratio=await page.locator('#deals').evaluate(e=>{
       const lum=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
       const foreground=getComputedStyle(e.querySelector('h2')).color.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number);
@@ -118,7 +120,9 @@ try {
   })
   await test('Contact flow offers contact rather than new-order form',async()=>{
     await page.getByRole('button',{name:'پیگیری پرونده',exact:true}).click();const dialog=page.getByRole('dialog');assert.equal(await dialog.getByRole('button',{name:'آماده‌سازی درخواست',exact:true}).count(),0);const followUp=new URL(await dialog.getByRole('link',{name:'تماس با دفتر در واتساپ',exact:true}).getAttribute('href'));assert.equal(followUp.origin,'https://wa.me');assert.equal(followUp.pathname,'/93777377774');assert.match(followUp.searchParams.get('text')||'',/پیگیری/);await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.floating-ai').count(),0);assert.equal(await page.locator('svg.lucide-sparkles').count(),0);
+    // 2026-12-03 (KAF-25): the floating customer assistant is now the owner-directed
+    // contact path; no Sparkles/AI-branded element is used.
+    assert.equal(await page.locator('.fp-chat-fab').count(),1);assert.equal(await page.locator('svg.lucide-sparkles').count(),0);
   })
   await test('Deferred dialog loads only after an explicit request',async()=>{
     const p=page;await p.setViewportSize({width:393,height:852});const chunks=[];p.on('request',r=>{if(r.url().includes('/assets/DetailsDialog-'))chunks.push(r.url())});await p.goto(url,{waitUntil:'networkidle'});assert.equal(chunks.length,0);await p.getByRole('button',{name:'شروع درخواست',exact:true}).first().click();await p.getByRole('dialog').waitFor();assert.equal(new Set(chunks.filter(u=>u.endsWith('.js'))).size,1,'One deferred dialog JS bundle expected: '+JSON.stringify(chunks));assert.equal(new Set(chunks.filter(u=>u.endsWith('.css'))).size,1,'One deferred dialog CSS bundle expected: '+JSON.stringify(chunks));assert.equal(new Set(chunks).size,2,'Only the dialog JS and CSS should load: '+JSON.stringify(chunks));await p.keyboard.press('Escape');
@@ -256,6 +260,33 @@ try {
     await page.goto(url,{waitUntil:'networkidle'});
     assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
     assert.equal(await page.locator('.hero-scene img').getAttribute('src'),'/media/hero-dubai.webp');
+  })
+  await test('Customer chat assistant answers from site content and hands off to WhatsApp',async()=>{
+    await page.setViewportSize({width:393,height:852});
+    await page.goto(url,{waitUntil:'networkidle'});
+    const fab=page.getByRole('button',{name:'دستیار فجر پارسا',exact:true});
+    await fab.click();
+    const panel=page.getByRole('dialog',{name:'گفت‌وگو با دستیار فجر پارسا'});
+    await panel.waitFor();
+    assert.match(await panel.innerText(),/سلام/);
+    const box=page.getByRole('textbox',{name:'پیام خود را بنویسید',exact:true});
+    await box.fill('ویزای ایران');
+    await page.getByRole('button',{name:'ارسال پیام',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('.fp-chat-messages')?.textContent?.includes('خدمات قابل بررسی'));
+    assert.match(await panel.innerText(),/زیارتی/);
+    await box.fill('قیمت ویزای دبی چنده');
+    await page.getByRole('button',{name:'ارسال پیام',exact:true}).click();
+    assert.match(await panel.innerText(),/قیمت قطعی داده نمی‌شود/);
+    const wa=panel.getByRole('link',{name:'ادامه در واتساپ دفتر',exact:true}).first();
+    await wa.waitFor();
+    const href=new URL(await wa.getAttribute('href'));
+    assert.equal(href.hostname,'wa.me');
+    assert.equal(href.pathname,'/93785867036');
+    assert.match(href.searchParams.get('text'),/قیمت/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await panel.count(),0);
+    assert.equal(await fab.evaluate(e=>e===document.activeElement),true);
   })
   await test('No runtime errors or external asset requests',async()=>{assert.deepEqual(failures,[]);assert.deepEqual(external,[])})
 } finally {
