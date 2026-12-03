@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 const root = resolve('dist')
 const output = resolve(process.env.QA_OUTPUT || 'test-results')
 await mkdir(output, { recursive: true })
-const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2', '.webp':'image/webp', '.png':'image/png' }
+const mime = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.woff2':'font/woff2', '.webp':'image/webp', '.png':'image/png', '.svg':'image/svg+xml' }
 const server = createServer(async (req,res) => {
   const path = resolve(root, '.' + new URL(req.url, 'http://localhost').pathname.replace(/\/$/, '/index.html'))
   if (!path.startsWith(root + sep)) { res.writeHead(403); res.end(); return }
@@ -61,7 +61,7 @@ try {
   await page.setViewportSize({width:393,height:852});await page.evaluate(()=>window.scrollTo(0,0))
   await test('Mobile navigation link closes menu',async()=>{await page.getByRole('button',{name:'منوی موبایل',exact:true}).click();assert.equal(await page.locator('#mobile-navigation').isVisible(),true);await page.locator('#mobile-navigation').getByRole('link',{name:'کشورها',exact:true}).click();assert.equal(await page.locator('#mobile-navigation').count(),0);assert.match(page.url(),/#country-services$/)})
   await page.goto(url,{waitUntil:'networkidle'});await page.screenshot({path:resolve(output,'mobile-light.png')})
-  await test('Dark toggle applies readable foreground',async()=>{await page.getByRole('button',{name:'فعال کردن حالت تاریک',exact:true}).click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');const color=await page.locator('header a').first().evaluate(e=>getComputedStyle(e).color);assert.notEqual(color,'rgb(24, 33, 42)')});await page.screenshot({path:resolve(output,'mobile-dark.png')})
+  await test('Dark toggle applies readable foreground',async()=>{await page.getByRole('button',{name:'فعال کردن حالت تاریک',exact:true}).click();await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');await page.waitForFunction(()=>{const link=document.querySelector('header a');return link&&getComputedStyle(link).color!=='rgb(24, 33, 42)'},undefined,{timeout:3000});const color=await page.locator('header a').first().evaluate(e=>getComputedStyle(e).color);assert.notEqual(color,'rgb(24, 33, 42)')});await page.screenshot({path:resolve(output,'mobile-dark.png')})
   await test('Reduced motion retains service content',async()=>{await page.locator('#services').scrollIntoViewIfNeeded();assert.equal(await page.getByRole('button',{name:'بررسی گزینه‌ها',exact:true}).first().isVisible(),true)})
   await test('Normal motion: ready-made pointer interaction',async()=>{
     await page.emulateMedia({reducedMotion:'no-preference'});await page.goto(url,{waitUntil:'networkidle'});await page.locator('#services').scrollIntoViewIfNeeded();
@@ -95,7 +95,9 @@ try {
     await page.waitForFunction(()=>document.documentElement.dataset.theme==='dark');
     assert.ok(await page.locator('#finder select').first().evaluate(e=>parseFloat(getComputedStyle(e).fontSize))>=16);
     assert.ok(await page.locator('.destination-copy h3').first().evaluate(e=>Number(getComputedStyle(e).fontWeight))>=800);
-    assert.equal(await page.locator('.floating-ai').isVisible(),false);
+    // 2026-12-03 (KAF-25): owner-directed rule-based customer assistant replaces the old
+    // no-floating-AI rule; it answers from site content and hands off to the office on WhatsApp.
+    assert.equal(await page.locator('.fp-chat-fab').isVisible(),true);
     const ratio=await page.locator('#deals').evaluate(e=>{
       const lum=rgb=>rgb.map(v=>{v/=255;return v<=.04045?v/12.92:Math.pow((v+.055)/1.055,2.4)}).reduce((a,v,i)=>a+v*[.2126,.7152,.0722][i],0);
       const foreground=getComputedStyle(e.querySelector('h2')).color.match(/\d+(?:\.\d+)?/g).slice(0,3).map(Number);
@@ -118,10 +120,12 @@ try {
   })
   await test('Contact flow offers contact rather than new-order form',async()=>{
     await page.getByRole('button',{name:'پیگیری پرونده',exact:true}).click();const dialog=page.getByRole('dialog');assert.equal(await dialog.getByRole('button',{name:'آماده‌سازی درخواست',exact:true}).count(),0);const followUp=new URL(await dialog.getByRole('link',{name:'تماس با دفتر در واتساپ',exact:true}).getAttribute('href'));assert.equal(followUp.origin,'https://wa.me');assert.equal(followUp.pathname,'/93777377774');assert.match(followUp.searchParams.get('text')||'',/پیگیری/);await page.keyboard.press('Escape');
-    assert.equal(await page.locator('.floating-ai').count(),0);assert.equal(await page.locator('svg.lucide-sparkles').count(),0);
+    // 2026-12-03 (KAF-25): the floating customer assistant is now the owner-directed
+    // contact path; no Sparkles/AI-branded element is used.
+    assert.equal(await page.locator('.fp-chat-fab').count(),1);assert.equal(await page.locator('svg.lucide-sparkles').count(),0);
   })
   await test('Deferred dialog loads only after an explicit request',async()=>{
-    const p=page;await p.setViewportSize({width:393,height:852});const chunks=[];p.on('request',r=>{if(r.url().includes('/assets/DetailsDialog-'))chunks.push(r.url())});await p.goto(url,{waitUntil:'networkidle'});assert.equal(chunks.length,0);await p.getByRole('button',{name:'شروع درخواست',exact:true}).first().click();await p.getByRole('dialog').waitFor();assert.equal(chunks.length,1);await p.keyboard.press('Escape');
+    const p=page;await p.setViewportSize({width:393,height:852});const chunks=[];p.on('request',r=>{if(r.url().includes('/assets/DetailsDialog-'))chunks.push(r.url())});await p.goto(url,{waitUntil:'networkidle'});assert.equal(chunks.length,0);await p.getByRole('button',{name:'شروع درخواست',exact:true}).first().click();await p.getByRole('dialog').waitFor();assert.equal(new Set(chunks.filter(u=>u.endsWith('.js'))).size,1,'One deferred dialog JS bundle expected: '+JSON.stringify(chunks));assert.equal(new Set(chunks.filter(u=>u.endsWith('.css'))).size,1,'One deferred dialog CSS bundle expected: '+JSON.stringify(chunks));assert.equal(new Set(chunks).size,2,'Only the dialog JS and CSS should load: '+JSON.stringify(chunks));await p.keyboard.press('Escape');
   })
   await test('Destination favorites persist and remain removable',async()=>{
     await page.getByRole('button',{name:'افزودن پاکستان به منتخب‌ها',exact:true}).click();await page.getByRole('button',{name:'منتخب‌های من (1)',exact:true}).click();assert.equal(await page.locator('.destination-card').count(),1);assert.match(await page.locator('.destination-card').innerText(),/پاکستان/);
@@ -135,22 +139,22 @@ try {
     for(const width of [320,393,768,1440]) {await page.setViewportSize({width,height:852});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'Photo overflow '+width);const favorite=page.getByRole('button',{name:'افزودن پاکستان به منتخب‌ها',exact:true});const box=await favorite.boundingBox();assert.ok(box.width>=44 && box.height>=44)}
   })
   await test('Confirmed country catalog carries Japan request context',async()=>{
-    const finder=page.getByLabel('مقصد',{exact:true});assert.equal(await finder.locator('option').count(),16);
+    const finder=page.getByLabel('مقصد',{exact:true});assert.equal(await finder.locator('option').count(),17);
     await page.getByRole('button',{name:'خدمات جاپان',exact:true}).click();await page.getByRole('heading',{name:'خدمات سفر به جاپان',exact:true}).waitFor();await page.locator('.country-choice-card button').first().click();const request=page.getByRole('dialog');assert.equal(await request.getByLabel('مقصد',{exact:true}).inputValue(),'جاپان');await request.getByLabel('خدمت مورد نظر',{exact:true}).selectOption({label:'ویزا و اقامت'});assert.match(await request.innerText(),/یک‌ساله/);await page.keyboard.press('Escape');await page.getByRole('link',{name:'بررسی کشورهای دیگر',exact:true}).click();await page.locator('.country-card-grid').waitFor();
   })
   await test('Worldwide booking retains selected bundle',async()=>{
     await page.getByRole('button',{name:'درخواست تکت و بوکینگ',exact:true}).click();const dialog=page.getByRole('dialog');assert.equal(await dialog.getByLabel('خدمت مورد نظر',{exact:true}).inputValue(),'پرواز و هتل');assert.match(await dialog.innerText(),/تکت و بوکینگ سراسری/);await page.keyboard.press('Escape');
   })
   await test('React Bits country cards retain keyboard operation and compact phone layout',async()=>{
-    await page.setViewportSize({width:1440,height:1000});await page.emulateMedia({reducedMotion:'no-preference'});const tilt=page.getByRole('button',{name:'خدمات ایران',exact:true});await tilt.hover({position:{x:30,y:30}});await page.waitForFunction(()=>{const e=document.querySelector('.country-depth-card .tilted-card__body');return getComputedStyle(e).transform.startsWith('matrix3d')});await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:393,height:852});assert.equal(await page.locator('.country-depth-card').count(),15);
+    await page.setViewportSize({width:1440,height:1000});await page.emulateMedia({reducedMotion:'no-preference'});const tilt=page.getByRole('button',{name:'خدمات ایران',exact:true});await tilt.hover({position:{x:30,y:30}});await page.waitForFunction(()=>{const e=document.querySelector('.country-depth-card .tilted-card__body');return getComputedStyle(e).transform.startsWith('matrix3d')});await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:393,height:852});assert.equal(await page.locator('.country-depth-card').count(),16);
     const card=page.getByRole('button',{name:'خدمات ایران',exact:true});await card.focus();await page.keyboard.press('Enter');await page.getByRole('heading',{name:'خدمات سفر به ایران',exact:true}).waitFor();assert.equal(await page.locator('.country-choice-card').count(),13);await page.getByRole('link',{name:'بررسی کشورهای دیگر',exact:true}).click();await page.locator('.country-card-grid').waitFor();
     const cards=page.locator('.country-depth-card');const [a,b]=await cards.evaluateAll(items=>items.slice(0,2).map(item=>{const r=item.getBoundingClientRect();return {y:r.y,height:r.height}}));assert.ok(Math.abs(a.y-b.y)<2);assert.ok(a.height<=224);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     await page.getByLabel('جستجوی کشور و خدمات',{exact:true}).fill('مالدیو');assert.equal(await cards.count(),1);await page.getByLabel('جستجوی کشور و خدمات',{exact:true}).fill('');
     assert.equal(await page.locator('.country-depth-card .tilted-card__body').first().evaluate(e=>getComputedStyle(e).transform),'none');await page.locator('#country-services-title').scrollIntoViewIfNeeded();await page.screenshot({path:resolve(output,'reactbits-phone.png')});
   })
-  await test('All 15 country cards have local destination photos and clear service labels',async()=>{
-    await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'خدمات جاپان',exact:true}).scrollIntoViewIfNeeded();await page.waitForFunction(()=>{const imgs=[...document.querySelectorAll('.country-depth-card img')];return imgs.length===15&&imgs.every(img=>img.complete&&img.naturalWidth>0)});
-    assert.equal(await page.locator('.country-depth-card img').count(),15);assert.match(await page.getByRole('button',{name:'خدمات ایران',exact:true}).innerText(),/انواع ویزا/);assert.equal(await page.getByRole('link',{name:'کشورها',exact:true}).getAttribute('href'),'#country-services');
+  await test('All 16 country cards have local destination photos and clear service labels',async()=>{
+    await page.setViewportSize({width:1440,height:1000});await page.getByRole('button',{name:'خدمات جاپان',exact:true}).scrollIntoViewIfNeeded();const photos=page.locator('.country-depth-card img');assert.equal(await photos.count(),16);for(const photo of await photos.all()){await photo.scrollIntoViewIfNeeded();await photo.evaluate(img=>img.decode())}assert.deepEqual(await photos.evaluateAll(imgs=>imgs.filter(img=>!img.complete||!img.naturalWidth).map(img=>img.getAttribute('src'))),[],'Every lazily loaded country image must decode');
+    assert.equal(await page.locator('.country-depth-card img').count(),16);assert.match(await page.getByRole('button',{name:'خدمات ایران',exact:true}).innerText(),/انواع ویزا/);assert.equal(await page.getByRole('link',{name:'کشورها',exact:true}).getAttribute('href'),'#country-services');
     await page.getByRole('button',{name:'خدمات مالدیو',exact:true}).click();await page.locator('.country-page-photo').waitFor();assert.match(await page.locator('.country-page-photo').innerText(),/Pexels/);assert.match(await page.locator('.country-page-photo img').getAttribute('src'),/maldives-destination.webp/);await page.getByRole('link',{name:'بررسی کشورهای دیگر',exact:true}).click();await page.locator('.country-card-grid').waitFor();
   })
   await test('Grouped mobile navigation exposes real targets and quick service request',async()=>{
@@ -256,6 +260,33 @@ try {
     await page.goto(url,{waitUntil:'networkidle'});
     assert.equal(await page.locator('html').getAttribute('dir'),'rtl');
     assert.equal(await page.locator('.hero-scene img').getAttribute('src'),'/media/hero-dubai.webp');
+  })
+  await test('Customer chat assistant answers from site content and hands off to WhatsApp',async()=>{
+    await page.setViewportSize({width:393,height:852});
+    await page.goto(url,{waitUntil:'networkidle'});
+    const fab=page.getByRole('button',{name:'دستیار فجر پارسا',exact:true});
+    await fab.click();
+    const panel=page.getByRole('dialog',{name:'گفت‌وگو با دستیار فجر پارسا'});
+    await panel.waitFor();
+    assert.match(await panel.innerText(),/سلام/);
+    const box=page.getByRole('textbox',{name:'پیام خود را بنویسید',exact:true});
+    await box.fill('ویزای ایران');
+    await page.getByRole('button',{name:'ارسال پیام',exact:true}).click();
+    await page.waitForFunction(()=>document.querySelector('.fp-chat-messages')?.textContent?.includes('خدمات قابل بررسی'));
+    assert.match(await panel.innerText(),/زیارتی/);
+    await box.fill('قیمت ویزای دبی چنده');
+    await page.getByRole('button',{name:'ارسال پیام',exact:true}).click();
+    assert.match(await panel.innerText(),/قیمت قطعی داده نمی‌شود/);
+    const wa=panel.getByRole('link',{name:'ادامه در واتساپ دفتر',exact:true}).first();
+    await wa.waitFor();
+    const href=new URL(await wa.getAttribute('href'));
+    assert.equal(href.hostname,'wa.me');
+    assert.equal(href.pathname,'/93785867036');
+    assert.match(href.searchParams.get('text'),/قیمت/);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+    await page.keyboard.press('Escape');
+    assert.equal(await panel.count(),0);
+    assert.equal(await fab.evaluate(e=>e===document.activeElement),true);
   })
   await test('No runtime errors or external asset requests',async()=>{assert.deepEqual(failures,[]);assert.deepEqual(external,[])})
 } finally {

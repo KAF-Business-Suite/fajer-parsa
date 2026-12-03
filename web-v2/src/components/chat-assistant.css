@@ -1,0 +1,214 @@
+/* Customer chat assistant (KAF-25 / PR #24). Rule-based, client-side only.
+   Uses the site theme tokens; no external requests. The panel sits above the
+   mobile bottom navigation (z-30) and below the sticky header (z-50). */
+.fp-chat-fab {
+  position: fixed;
+  z-index: 40;
+  inset-inline-start: 16px;
+  bottom: 96px;
+  width: 56px;
+  height: 56px;
+  border: 0;
+  border-radius: 50%;
+  background: #d7bd7e;
+  color: #172126;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 12px 32px rgba(12, 29, 34, 0.28);
+  cursor: pointer;
+}
+.fp-chat-fab:hover {
+  transform: translateY(-2px);
+}
+.fp-chat-fab:active {
+  transform: scale(0.97);
+}
+
+.fp-chat-panel {
+  position: fixed;
+  z-index: 40;
+  inset-inline-start: 12px;
+  bottom: 164px;
+  width: min(380px, calc(100vw - 24px));
+  height: min(560px, calc(100dvh - 220px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--fp-line);
+  border-radius: 24px;
+  background: var(--fp-surface);
+  color: var(--fp-ink);
+  box-shadow: var(--fp-shadow);
+  animation: fp-chat-in 0.18s ease-out;
+}
+@keyframes fp-chat-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fp-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--fp-line);
+  background: var(--fp-ivory);
+}
+.fp-chat-header strong {
+  display: block;
+  font-size: 15px;
+  font-weight: 800;
+}
+.fp-chat-header small {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--fp-muted);
+}
+.fp-chat-close {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--fp-line);
+  border-radius: 12px;
+  background: var(--fp-surface);
+  color: var(--fp-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.fp-chat-messages {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.fp-chat-msg {
+  max-width: 88%;
+  padding: 10px 12px;
+  border-radius: 16px;
+  font-size: 13px;
+  line-height: 2;
+}
+.fp-chat-msg p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.fp-chat-msg-assistant {
+  align-self: flex-start;
+  background: var(--fp-ivory);
+  border: 1px solid var(--fp-line);
+  border-start-start-radius: 4px;
+}
+.fp-chat-msg-user {
+  align-self: flex-end;
+  background: #d7bd7e;
+  color: #172126;
+  border-start-end-radius: 4px;
+}
+.fp-chat-whatsapp {
+  display: inline-flex;
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #25d366;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  text-decoration: none;
+}
+
+.fp-chat-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 14px 10px;
+}
+.fp-chat-chip {
+  padding: 6px 12px;
+  border: 1px solid var(--fp-line);
+  border-radius: 999px;
+  background: var(--fp-surface);
+  color: var(--fp-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.fp-chat-input-row {
+  display: flex;
+  gap: 8px;
+  padding: 12px 14px;
+  border-top: 1px solid var(--fp-line);
+}
+.fp-chat-input-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--fp-line);
+  border-radius: 12px;
+  background: var(--fp-ivory);
+  color: var(--fp-ink);
+  font: inherit;
+  font-size: 13px;
+}
+.fp-chat-input-row input:focus {
+  outline: none;
+  border-color: #40a896;
+}
+.fp-chat-input-row button[type='submit'] {
+  flex-shrink: 0;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #d7bd7e;
+  color: #172126;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.fp-chat-input-row button[type='submit']:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fp-chat-note {
+  margin: 0;
+  padding: 0 16px 12px;
+  font-size: 11px;
+  line-height: 1.8;
+  color: var(--fp-muted);
+}
+
+@media (min-width: 768px) {
+  .fp-chat-fab {
+    inset-inline-start: 28px;
+    bottom: 28px;
+  }
+  .fp-chat-panel {
+    inset-inline-start: 28px;
+    bottom: 96px;
+    height: min(560px, calc(100dvh - 140px));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-chat-panel {
+    animation: none;
+  }
+  .fp-chat-fab:hover {
+    transform: none;
+  }
+}
