@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createSyntheticKafiaControl} from './kafia-control-synthetic.mjs';
+const creator=Object.freeze({fixture:'creator'});
+const make=()=>createSyntheticKafiaControl({authorize:p=>p===creator});
+const change={op:'apply',revision:0,profile:'default',provider:'fixture-a',model:'balanced'};
+test('authorization is required and defaults disabled',()=>{assert.throws(()=>createSyntheticKafiaControl());const c=make();assert.equal(c.run(creator,{op:'status'}).state.mode,'disabled')});
+test('ordinary roles and forged creator objects denied',()=>{const c=make();for(const p of ['owner','manager','viewer',null,{fixture:'creator'}]){assert.equal(c.run(p,{op:'status'}).error,'forbidden');assert.equal(c.run(p,change).error,'forbidden')}});
+test('preview has no side effects',()=>{const c=make();assert.equal(c.run(creator,{...change,op:'preview'}).preview.mode,'synthetic_only');assert.equal(c.run(creator,{op:'status'}).state.revision,0)});
+test('apply and readback are versioned, profiles independent',()=>{const c=make();assert.equal(c.run(creator,change).ok,true);const s=c.run(creator,{op:'status'});assert.deepEqual(s.state.routes.default,{provider:'fixture-a',model:'balanced'});assert.equal(s.state.routes.fast,null);assert.equal(s.audit.length,1);s.state.routes.default.model='changed';assert.equal(c.run(creator,{op:'status'}).state.routes.default.model,'balanced')});
+test('stale updates rejected without mutation',()=>{const c=make();c.run(creator,change);assert.equal(c.run(creator,change).error,'revision_conflict');assert.equal(c.run(creator,{op:'status'}).audit.length,1)});
+test('only fixture models, no keys URLs or payment inputs',()=>{const c=make();for(const v of [{...change,provider:'real-provider'},{...change,model:'unknown'},{...change,profile:'unknown'},{...change,apiKey:'fixture-secret'},{...change,url:'https://example.invalid'},{...change,budget:1}])assert.equal(c.run(creator,v).ok,false);assert.equal(c.run(creator,{op:'status'}).state.revision,0)});
+test('emergency disable and rollback do not regress revision',()=>{const c=make();c.run(creator,change);assert.equal(c.run(creator,{op:'disable',revision:1}).state.mode,'disabled');const r=c.run(creator,{op:'rollback',revision:2});assert.equal(r.state.revision,3);assert.equal(r.state.mode,'synthetic_only');assert.equal(c.run(creator,{op:'status'}).audit.length,3)});
+test('unknown operation and empty rollback fail closed',()=>{const c=make();assert.equal(c.run(creator,{op:'activate_real_provider'}).ok,false);assert.equal(c.run(creator,{op:'rollback',revision:0}).error,'no_rollback')});

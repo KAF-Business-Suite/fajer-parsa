@@ -67,6 +67,7 @@ export const features:Feature[]=[
 
  make('appbuilder','platform','builder','سازندهٔ ماژول و صفحه','Module & page builder','owner','blocks','اضافه‌کردن بخش‌های تازه و قابل‌توسعه','Extend the console with new modules'),
  make('designsystem','platform','builder','دیزاین سیستم','Design system','designer','palette','رنگ‌ها، فونت‌ها و اجزای مشترک','Shared components, themes and typography'),
+ make('kafia-control','platform','developer','مرکز مدیریت موتور کافیا','KAFIA AI Control Center','owner','settings','قفل؛ صلاحیت سازنده و اتصال سرور هنوز تأیید نشده','Locked; creator authorization and server connection not verified'),
  make('integrations','platform','connectors','اتصالات و افزونه‌ها','Integrations & plugins','developer','plug','مدیریت سرویس‌ها و اتصال‌های مجاز','Manage approved connected services'),
  make('developer','platform','developer','مرکز توسعه‌دهنده','Developer console','developer','code-2','API، لاگ، محیط‌ها و تنظیمات نشر','APIs, logs, environments and release controls'),
  make('deployments','platform','developer','محیط‌ها و نشر برنامه','Deployments & environments','developer','cloud-upload','آزمایشی، اصلی، بررسی نسخه‌ها','QA, production, release history and gates'),
